@@ -29,3 +29,9 @@ export {
   type ReconcileResult,
   type RollbackResult,
 } from './prepareCopy.js';
+
+export {
+  mergeAssetManifest,
+  type AssetConflict,
+  type AssetMergeResult,
+} from './mergeManifest.js';

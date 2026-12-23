@@ -29,6 +29,7 @@ final class HtmlModule
             'handler' => HtmlSourceFileHandler::class,
             'operations' => [
                 'pinManifest' => Operations\PinManifest::class,
+                'applySourceMerge' => Operations\ApplySourceMerge::class,
             ],
             'markdown' => [
                 'id' => self::MARKDOWN_MODULE_KEY,

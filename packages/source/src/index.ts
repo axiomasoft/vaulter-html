@@ -64,3 +64,37 @@ export {
   type SelectionRequest,
   type SelectionResult,
 } from './selection.js';
+
+export {
+  DEFAULT_MAX_RANGES,
+  DEFAULT_MAX_TOKEN_PAIRS,
+  applyRangeEdits,
+  diffToBaseRanges,
+  isValidTextBoundary,
+  isValidUtf8Boundary,
+  restoreLeadingBom,
+  stripLeadingBom,
+  validateWitness,
+  type BaseRangesOptions,
+  type DiffResult,
+  type RangeEdit,
+  type StrippedEnvelope,
+  type WitnessValidationResult,
+} from './merge/baseRanges.js';
+
+export {
+  detectHtmlStructuralConflicts,
+  detectMarkdownUnitConflicts,
+  findMarkdownProtectedUnits,
+  type ProtectedUnit,
+  type SemanticConflict,
+} from './merge/semanticUnits.js';
+
+export {
+  mergeThreeWaySource,
+  type MergeCandidate,
+  type MergeConflict,
+  type MergeSnapshot,
+  type ThreeWayMergeInput,
+  type ThreeWayMergeResult,
+} from './merge/threeWay.js';
