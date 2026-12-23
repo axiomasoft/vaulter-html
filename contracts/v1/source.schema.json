@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vaulter.local/contracts/v1/source.schema.json",
+  "title": "Vaulter HTML Source Envelope & Static Tree Contract",
+  "type": "object",
+  "required": ["version", "encoding", "bom", "lineEnding", "trailingNewline", "byteLength", "lines", "staticTree"],
+  "properties": {
+    "version": {
+      "const": "1.0"
+    },
+    "encoding": {
+      "type": "string",
+      "enum": ["utf-8", "unknown"]
+    },
+    "bom": {
+      "type": "boolean"
+    },
+    "lineEnding": {
+      "type": "string",
+      "enum": ["lf", "crlf", "cr", "mixed", "none"]
+    },
+    "trailingNewline": {
+      "type": "boolean"
+    },
+    "byteLength": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "digest": {
+      "type": "string"
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "startByte", "endByte", "eol", "text"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "startByte": { "type": "integer", "minimum": 0 },
+          "endByte": { "type": "integer", "minimum": 0 },
+          "eol": { "type": "string", "enum": ["\n", "\r\n", "\r", ""] },
+          "text": { "type": "string" }
+        }
+      }
+    },
+    "budgets": {
+      "type": "object",
+      "properties": {
+        "maxBytes": { "type": "integer", "default": 4194304 },
+        "maxNodes": { "type": "integer", "default": 50000 },
+        "maxDepth": { "type": "integer", "default": 128 }
+      }
+    },
+    "staticTree": {
+      "type": "object",
+      "required": ["nodes", "excluded", "exceededBudget"],
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "excluded": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "reason", "path"],
+            "properties": {
+              "kind": { "type": "string" },
+              "reason": { "type": "string" },
+              "path": { "type": "string" }
+            }
+          }
+        },
+        "exceededBudget": { "type": "boolean" }
+      }
+    }
+  }
+}

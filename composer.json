@@ -1,0 +1,25 @@
+{
+  "name": "vaulter/html",
+  "description": "Standalone HTML source envelope, static preview, and host integration module for Vaulter.",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": "^8.2"
+  },
+  "autoload": {
+    "psr-4": {
+      "Vaulter\\Html\\": "packages/html/src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Vaulter\\Html\\Tests\\": "packages/html/tests/",
+      "Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "test": "vendor/bin/pest"
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}
