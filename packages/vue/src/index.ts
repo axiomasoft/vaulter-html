@@ -1,3 +1,4 @@
+export { default as Backlinks } from './Backlinks.vue';
 export { default as HtmlSource } from './HtmlSource.vue';
 export { default as MarkdownSource } from './MarkdownSource.vue';
 export { default as SourceDiff } from './SourceDiff.vue';

@@ -28,4 +28,12 @@ final class HtmlServiceProvider
     {
         return HtmlModule::manifest();
     }
+
+    /**
+     * Create a recoverable PostgreSQL-backed Markdown backlinks index.
+     */
+    public function makeMarkdownLinksIndex(\PDO $pdo): Index\MarkdownLinks
+    {
+        return new Index\MarkdownLinks($pdo);
+    }
 }

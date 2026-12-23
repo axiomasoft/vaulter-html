@@ -37,6 +37,9 @@ final class HtmlModule
                 'separateFrom' => 'vaulter/markdown',
                 'inlineMimeExpansion' => false,
                 'handler' => MarkdownSourceFileHandler::class,
+                'index' => [
+                    'markdownLinks' => Index\MarkdownLinks::class,
+                ],
             ],
         ];
     }
