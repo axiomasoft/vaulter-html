@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vaulter.local/contracts/vaulter-html/v1/patches.schema.json",
+  "title": "VaulterHtmlPatchSet",
+  "type": "object",
+  "required": [
+    "workspaceId",
+    "resourceId",
+    "baseRevision",
+    "operationId",
+    "bufferVersion",
+    "patches"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "workspaceId": { "type": "string", "minLength": 1 },
+    "resourceId": { "type": "string", "minLength": 1 },
+    "baseRevision": { "type": "string", "minLength": 1 },
+    "operationId": { "type": "string", "minLength": 1 },
+    "bufferVersion": { "type": "integer", "minimum": 0 },
+    "patches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "expected", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "from": { "type": "integer", "minimum": 0 },
+          "to": { "type": "integer", "minimum": 0 },
+          "expected": { "type": "string" },
+          "text": { "type": "string" }
+        }
+      }
+    }
+  }
+}

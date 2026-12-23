@@ -4,14 +4,20 @@ import {
   buildStaticTree,
   parseSourceEnvelope,
   renderStaticNodesToHtml,
+  type BytePatch,
 } from '@vaulter/html-source';
+import SourceDiff from './SourceDiff.vue';
 
-type ViewState = 'source' | 'preview' | 'excluded';
+type ViewState = 'source' | 'preview' | 'excluded' | 'diff';
 
 const props = defineProps<{
   sourceBytes: Uint8Array;
   authorized: boolean;
   isolatedModeSupported?: boolean;
+  pendingPatches?: BytePatch[];
+  staleReason?: string | null;
+  baseRevision?: string;
+  bufferVersion?: number;
 }>();
 
 const activeTab = ref<ViewState>('preview');
@@ -76,6 +82,15 @@ const previewSrcDoc = computed(() => {
       >
         Исключено из просмотра ({{ staticResult.excluded.length }})
       </button>
+      <button
+        v-if="(pendingPatches && pendingPatches.length > 0) || staleReason"
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === 'diff'"
+        @click="activeTab = 'diff'"
+      >
+        Сравнение ({{ pendingPatches?.length ?? 0 }})
+      </button>
     </header>
 
     <div v-if="!authorized" class="vaulter-html-denied">
@@ -99,6 +114,15 @@ const previewSrcDoc = computed(() => {
         title="Изолированный просмотр HTML"
       />
       <pre v-else>{{ sourceText }}</pre>
+    </div>
+
+    <div v-else-if="activeTab === 'diff'" class="vaulter-html-panel" data-panel="diff">
+      <SourceDiff
+        :patches="pendingPatches ?? []"
+        :stale-reason="staleReason ?? null"
+        :base-revision="baseRevision"
+        :buffer-version="bufferVersion"
+      />
     </div>
 
     <div v-else class="vaulter-html-panel" data-panel="excluded">
