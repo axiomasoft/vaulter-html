@@ -1,0 +1,11 @@
+{
+  "name": "@vaulter/html-export",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./singleFile": "./src/singleFile.ts",
+    "./document": "./src/document.ts"
+  }
+}

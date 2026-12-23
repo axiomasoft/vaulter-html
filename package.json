@@ -5,7 +5,9 @@
   "type": "module",
   "workspaces": [
     "packages/source",
-    "packages/vue"
+    "packages/vue",
+    "packages/assets",
+    "packages/export"
   ],
   "scripts": {
     "test": "vitest run",

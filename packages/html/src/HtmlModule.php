@@ -22,6 +22,9 @@ final class HtmlModule
             'separateFrom' => 'vaulter/html',
             'inlineMimeExpansion' => false,
             'handler' => HtmlSourceFileHandler::class,
+            'operations' => [
+                'pinManifest' => Operations\PinManifest::class,
+            ],
         ];
     }
 }
