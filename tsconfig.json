@@ -9,11 +9,12 @@
     "declaration": true,
     "noEmit": true,
     "resolveJsonModule": true,
-    "isolatedModules": true
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true
   },
   "include": [
-    "packages/source/src/**/*.ts",
-    "packages/vue/src/**/*.ts",
+    "packages/*/src/**/*.ts",
+    "packages/*/src/**/*.vue",
     "tests/consumer/**/*.ts"
   ]
 }

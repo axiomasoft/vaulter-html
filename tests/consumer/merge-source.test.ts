@@ -23,7 +23,7 @@ interface ContractVector {
 function loadVectors(): ContractVector[] {
   const vectorsPath =
     process.env.VAULTER_VECTORS ??
-    resolve(process.cwd(), '../vaulter/plan/office-next/examples/contracts/MG06.json');
+    resolve(process.cwd(), 'contracts/merge/MG06.json');
   return JSON.parse(readFileSync(vectorsPath, 'utf8')) as ContractVector[];
 }
 

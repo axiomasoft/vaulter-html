@@ -8,7 +8,7 @@ import {
 } from '../../packages/markdown/src/index.js';
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder('utf-8');
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 
 describe('markdown source map and byte-preserving splice', () => {
   const sample = [

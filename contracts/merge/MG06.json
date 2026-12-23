@@ -1,0 +1,149 @@
+[
+  {
+    "id": "MG06-01-utf8",
+    "base": {"profile":"html-source@1","source":"<p>Цена</p><p>100 ₽</p>","assets":{}},
+    "local": {"source":"<p>Стоимость</p><p>100 ₽</p>","assets":{}},
+    "remote": {"source":"<p>Цена</p><p>120 ₽</p>","assets":{}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"source":"<p>Стоимость</p><p>120 ₽</p>","assets":{}}}
+  },
+  {
+    "id": "MG06-02-same-target",
+    "base": {"profile":"html-source@1","source":"<p>Цена</p><p>100 ₽</p>","assets":{}},
+    "local": {"source":"<p>Цена</p><p>130 ₽</p>","assets":{}},
+    "remote": {"source":"<p>Цена</p><p>140 ₽</p>","assets":{}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"overlap","path":"/source/18-21"}],"losses":[],"reason":"overlap"}
+  },
+  {
+    "id": "MG06-03-same-edit",
+    "base": {"profile":"html-source@1","source":"<p>Цена</p><p>100 ₽</p>","assets":{}},
+    "local": {"source":"<p>Цена</p><p>130 ₽</p>","assets":{}},
+    "remote": {"source":"<p>Цена</p><p>130 ₽</p>","assets":{}},
+    "expected": {"decision":"noop","conflicts":[],"losses":[],"reason":"already_current"}
+  },
+  {
+    "id": "MG06-04-gap",
+    "base": {"profile":"markdown-source@1","source":"АБ\n","assets":{}},
+    "local": {"source":"А+Б\n","assets":{}},
+    "remote": {"source":"А-Б\n","assets":{}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"same_gap","path":"/source/2-2"}],"losses":[],"reason":"same_gap"}
+  },
+  {
+    "id": "MG06-05-envelope",
+    "base": {"profile":"markdown-source@1","source":"﻿# Смета\r\n\r\nСклад 📦\n\nСумма 90","assets":{}},
+    "local": {"source":"﻿# Смета\r\n\r\nОфис 📦\n\nСумма 90","assets":{}},
+    "remote": {"source":"﻿# Смета\r\n\r\nСклад 📦\n\nСумма 100","assets":{}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"source":"﻿# Смета\r\n\r\nОфис 📦\n\nСумма 100","assets":{}}}
+  },
+  {
+    "id": "MG06-06-frontmatter-and-body",
+    "base": {"profile":"markdown-source@1","source":"---\ntitle: Акт\n---\n\nНомер 1\n","assets":{}},
+    "local": {"source":"---\ntitle: Счёт\n---\n\nНомер 1\n","assets":{}},
+    "remote": {"source":"---\ntitle: Акт\n---\n\nНомер 2\n","assets":{}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"source":"---\ntitle: Счёт\n---\n\nНомер 2\n","assets":{}}}
+  },
+  {
+    "id": "MG06-07-frontmatter-atomic",
+    "base": {"profile":"markdown-source@1","source":"---\ntitle: Акт\n---\n\nНомер 1\n","assets":{}},
+    "local": {"source":"---\ntitle: Счёт\n---\n\nНомер 1\n","assets":{}},
+    "remote": {"source":"---\ntitle: Акт\nid: 4\n---\n\nНомер 1\n","assets":{}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"protected_unit","path":"/units/frontmatter"}],"losses":[],"reason":"protected_unit"}
+  },
+  {
+    "id": "MG06-08-code-fence",
+    "base": {"profile":"markdown-source@1","source":"~~~sql\nSELECT 1\nWHERE x = 2\n~~~\n","assets":{}},
+    "local": {"source":"~~~sql\nSELECT 5\nWHERE x = 2\n~~~\n","assets":{}},
+    "remote": {"source":"~~~sql\nSELECT 1\nWHERE x = 6\n~~~\n","assets":{}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"protected_unit","path":"/units/fence-1"}],"losses":[],"reason":"protected_unit"}
+  },
+  {
+    "id": "MG06-09-partial-entity",
+    "base": {"profile":"html-source@1","source":"<p>A &amp; B</p>","assets":{}},
+    "local": {"source":"<p>A &lt; B</p>","assets":{},"witness":[{"from":6,"to":9,"expected":"amp","text":"lt"}]},
+    "remote": {"source":"<p>A &amp; C</p>","assets":{}},
+    "expected": {"decision":"blocked","conflicts":[],"losses":[],"reason":"invalid_boundary"}
+  },
+  {
+    "id": "MG06-10-split-scalar",
+    "base": {"profile":"html-source@1","source":"<p>📦</p>","assets":{}},
+    "local": {"source":"<p>📮</p>","assets":{},"witness":[{"from":4,"to":7,"expected":"📦","text":"📮"}]},
+    "remote": {"source":"<p>📦</p>","assets":{}},
+    "expected": {"decision":"blocked","conflicts":[],"losses":[],"reason":"invalid_boundary"}
+  },
+  {
+    "id": "MG06-11-duplicate",
+    "base": {"profile":"html-source@1","source":"<p>А</p><p>А</p>","assets":{}},
+    "local": {"source":"<p>А</p>","assets":{}},
+    "remote": {"source":"<p>Б</p><p>А</p>","assets":{}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"ambiguous_anchor","path":"/source"}],"losses":[],"reason":"ambiguous_anchor"}
+  },
+  {
+    "id": "MG06-12-move-versus-edit",
+    "base": {"profile":"html-source@1","source":"<p id=\"a\">А</p><p id=\"b\">Б</p>","assets":{}},
+    "local": {"source":"<p id=\"b\">Б</p><p id=\"a\">А</p>","assets":{}},
+    "remote": {"source":"<p id=\"a\">Я</p><p id=\"b\">Б</p>","assets":{}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"structure","path":"/elements/a"}],"losses":[],"reason":"structure"}
+  },
+  {
+    "id": "MG06-13-asset-plus-text",
+    "base": {"profile":"html-source@1","source":"<img src=\"a.png\"><p>Итого</p>","assets":{"a.png":"img1"}},
+    "local": {"source":"<img src=\"a.png\"><p>Итого</p>","assets":{"a.png":"img2"}},
+    "remote": {"source":"<img src=\"a.png\"><p>Всего</p>","assets":{"a.png":"img1"}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"source":"<img src=\"a.png\"><p>Всего</p>","assets":{"a.png":"img2"}}}
+  },
+  {
+    "id": "MG06-14-asset-replace",
+    "base": {"profile":"html-source@1","source":"<img src=\"a.png\"><p>Итого</p>","assets":{"a.png":"img1"}},
+    "local": {"source":"<img src=\"a.png\"><p>Итого</p>","assets":{"a.png":"img2"}},
+    "remote": {"source":"<img src=\"a.png\"><p>Итого</p>","assets":{"a.png":"img3"}},
+    "expected": {"decision":"conflict","conflicts":[{"code":"asset_diverged","path":"/assets/a.png"}],"losses":[],"reason":"asset_diverged"}
+  },
+  {
+    "id": "MG06-15-unresolved-asset",
+    "base": {"profile":"html-source@1","source":"<img src=\"a.png\"><p>Итого</p>","assets":{"a.png":"img1"}},
+    "local": {"source":"<img src=\"a.png\"><p>Итого</p>","assets":{}},
+    "remote": {"source":"<img src=\"a.png\"><p>Всего</p>","assets":{"a.png":"img1"}},
+    "expected": {"decision":"blocked","conflicts":[],"losses":[],"reason":"missing_asset"}
+  },
+  {
+    "id": "MG06-16-remote-only",
+    "base": {"profile":"markdown-source@1","source":"# Заявка\n","assets":{}},
+    "local": {"source":"# Заявка\n","assets":{}},
+    "remote": {"source":"# Договор\n","assets":{}},
+    "expected": {"decision":"noop","conflicts":[],"losses":[],"reason":"already_current"}
+  },
+  {
+    "id": "MG06-17-legacy-encoding",
+    "base": {"profile":"markdown-source@1","source":"# Заявка\n","assets":{}},
+    "local": {"source":"# Заявка\nА\n","assets":{},"encoding":"windows-1251"},
+    "remote": {"source":"# Заявка\nБ\n","assets":{}},
+    "expected": {"decision":"copy","conflicts":[],"losses":[],"reason":"unsupported_encoding"}
+  },
+  {
+    "id": "MG06-18-two-spans",
+    "base": {"profile":"html-source@1","source":"<p>one two three</p>","assets":{}},
+    "local": {"source":"<p>first two three</p>","assets":{}},
+    "remote": {"source":"<p>one two third</p>","assets":{}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"source":"<p>first two third</p>","assets":{}}}
+  },
+  {
+    "id": "MG06-19-same-and-extra",
+    "base": {"profile":"markdown-source@1","source":"Строка А\nСтрока Б\n","assets":{}},
+    "local": {"source":"Строка В\nСтрока Г\n","assets":{}},
+    "remote": {"source":"Строка В\nСтрока Б\n","assets":{}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"source":"Строка В\nСтрока Г\n","assets":{}}}
+  },
+  {
+    "id": "MG06-20-denied",
+    "base": {"profile":"markdown-source@1","source":"Строка А\nСтрока Б\n","assets":{}},
+    "local": {"source":"Строка А\nСтрока Б\n","assets":{}},
+    "remote": {"source":"Строка А\nСтрока Б\n","assets":{},"access":"revoked"},
+    "expected": {"decision":"blocked","conflicts":[],"losses":[],"reason":"access_revoked"}
+  },
+  {
+    "id": "MG06-21-nonintersecting-attrs",
+    "base": {"profile":"html-source@1","source":"<p title=\"A\">Один</p>","assets":{}},
+    "local": {"source":"<p title=\"B\">Один</p>","assets":{}},
+    "remote": {"source":"<p title=\"A\">Два</p>","assets":{}},
+    "expected": {"decision":"merge","conflicts":[],"losses":[],"candidate":{"source":"<p title=\"B\">Два</p>","assets":{}}}
+  }
+]

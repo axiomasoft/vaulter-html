@@ -18,7 +18,7 @@ test('isolated HTML preview blocks network, scripts, and navigation', async ({ p
     ></iframe>
   `);
 
-  const escaped = await page.evaluate(() => Boolean((window as Record<string, unknown>).__escaped));
+  const escaped = await page.evaluate(() => Boolean((window as unknown as Record<string, unknown>).__escaped));
   expect(escaped).toBe(false);
   expect(externalRequests).toHaveLength(0);
 });
