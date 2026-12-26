@@ -4,58 +4,151 @@ declare(strict_types=1);
 
 namespace Vaulter\Html\Operations;
 
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Connection;
+use JsonException;
+use Packman\Attributes\Api;
+use RuntimeException;
+use Vaulter\Configuration\DatabaseOptions;
+use Vaulter\Database\VaulterDatabase;
+use Vaulter\Html\Support\CanonicalJson;
+use Vaulter\Html\Support\HostKeyIdentity;
+use Vaulter\Html\Support\SourceEnvelope;
+
 /**
  * Conditional transactional commit for MG06 source merge plans (HTML/Markdown + asset manifest).
  *
  * Enforces:
- * - idempotent receipt replay by (workspace_id, operation_id)
- * - planDigest verification against duplicate_payload (409)
- * - conditional UPDATE on expected_remote revision (stale_remote / 412)
- * - at most one next revision and one manifest for concurrent clients on the same base revision
+ * - server-side authorization (denied callers never touch persistence)
+ * - server-side planDigest recomputation & verification (never trusting caller-supplied digest)
+ * - idempotent receipt replay by (tenant_id, workspace_id, document_id, operation_id)
+ * - 409 duplicate_payload when reusing an operationId with different payload/planDigest
+ * - 412 stale_remote on conditional head revision drift
+ * - atomic rollback of head, manifest, and receipt on failure
  */
-final class ApplySourceMerge
+#[Api(since: '1.0')]
+final readonly class ApplySourceMerge
 {
+    public function __construct(
+        private VaulterDatabase $database,
+        private DatabaseOptions $tables,
+    ) {}
+
     /**
+     * Recompute the canonical SHA-256 merge plan digest server-side.
+     *
      * @param array<string, string> $mergedAssets
-     * @return array{
-     *   status: 'committed'|'replayed'|'stale_remote'|'duplicate_payload',
-     *   httpStatus: int,
-     *   revision: ?int,
-     *   manifestId: ?int,
-     *   operationId: string,
-     *   planDigest: string
-     * }
+     *
+     * @throws JsonException
      */
-    public function execute(
-        \PDO $pdo,
+    public static function computePlanDigest(
         string $workspaceId,
         string $documentId,
-        string $operationId,
-        string $planDigest,
         int $expectedRemote,
         string $candidateSource,
         array $mergedAssets,
+    ): string {
+        return CanonicalJson::sha256([
+            'workspace_id' => $workspaceId,
+            'document_id' => $documentId,
+            'expected_remote' => $expectedRemote,
+            'candidate_source' => $candidateSource,
+            'merged_assets' => $mergedAssets,
+        ]);
+    }
+
+    /**
+     * @param array<string, string> $mergedAssets
+     *
+     * @throws JsonException
+     *
+     * @return array{
+     *     status: 'committed'|'replayed'|'stale_remote'|'duplicate_payload'|'denied'|'invalid_plan_digest',
+     *     httpStatus: int,
+     *     revision: ?int,
+     *     manifestId: ?int,
+     *     operationId: string,
+     *     planDigest: string
+     * }
+     */
+    public function execute(
+        string $tenantId,
+        string $workspaceId,
+        string $documentId,
+        string $operationId,
+        int $expectedRemote,
+        string $candidateSource,
+        array $mergedAssets,
+        bool $authorized,
+        ?string $claimedPlanDigest = null,
         bool $failBeforeCommit = false,
     ): array {
-        $pdo->beginTransaction();
+        if (!$authorized) {
+            return [
+                'status' => 'denied',
+                'httpStatus' => 403,
+                'revision' => null,
+                'manifestId' => null,
+                'operationId' => $operationId,
+                'planDigest' => '',
+            ];
+        }
 
-        try {
-            // 1. Check existing operation receipt for idempotency / payload mismatch.
-            $receiptStmt = $pdo->prepare(
-                'SELECT operation_id, plan_digest, result_revision, manifest_id
-                 FROM html_merge_operations
-                 WHERE workspace_id = :ws AND operation_id = :op'
-            );
-            $receiptStmt->execute([
-                ':ws' => $workspaceId,
-                ':op' => $operationId,
-            ]);
-            $receipt = $receiptStmt->fetch(\PDO::FETCH_ASSOC);
+        $planDigest = self::computePlanDigest(
+            $workspaceId,
+            $documentId,
+            $expectedRemote,
+            $candidateSource,
+            $mergedAssets,
+        );
 
-            if ($receipt !== false) {
-                if ((string) $receipt['plan_digest'] !== $planDigest) {
-                    $pdo->rollBack();
+        if ($claimedPlanDigest !== null && !hash_equals($planDigest, $claimedPlanDigest)) {
+            return [
+                'status' => 'invalid_plan_digest',
+                'httpStatus' => 422,
+                'revision' => null,
+                'manifestId' => null,
+                'operationId' => $operationId,
+                'planDigest' => $planDigest,
+            ];
+        }
 
+        $tenantKey = HostKeyIdentity::column($tenantId);
+        $fingerprint = CanonicalJson::sha256([
+            'document_id' => $documentId,
+            'expected_remote' => $expectedRemote,
+            'plan_digest' => $planDigest,
+        ]);
+
+        return $this->database->transaction(function (Connection $db) use (
+            $tenantKey,
+            $workspaceId,
+            $documentId,
+            $operationId,
+            $expectedRemote,
+            $candidateSource,
+            $mergedAssets,
+            $planDigest,
+            $fingerprint,
+            $failBeforeCommit,
+        ): array {
+            $opsTable = $this->tables->table('html_merge_operations');
+            $headsTable = $this->tables->table('html_document_heads');
+            $manifestsTable = $this->tables->table('html_asset_manifests');
+
+            $receipt = $db->table($opsTable)
+                ->where('tenant_id', $tenantKey)
+                ->where('workspace_id', $workspaceId)
+                ->where('document_id', $documentId)
+                ->where('operation_id', $operationId)
+                ->first(['operation_id', 'plan_digest', 'fingerprint', 'result_revision', 'manifest_id']);
+
+            if ($receipt !== null) {
+                $receiptData = (array) $receipt;
+                $storedDigest = is_string($receiptData['plan_digest'] ?? null) ? $receiptData['plan_digest'] : '';
+                $storedFingerprint = is_string($receiptData['fingerprint'] ?? null) ? $receiptData['fingerprint'] : '';
+
+                if (!hash_equals($storedDigest, $planDigest) || !hash_equals($storedFingerprint, $fingerprint)) {
                     return [
                         'status' => 'duplicate_payload',
                         'httpStatus' => 409,
@@ -66,38 +159,35 @@ final class ApplySourceMerge
                     ];
                 }
 
-                $pdo->commit();
-
                 return [
                     'status' => 'replayed',
                     'httpStatus' => 200,
-                    'revision' => (int) $receipt['result_revision'],
-                    'manifestId' => $receipt['manifest_id'] !== null ? (int) $receipt['manifest_id'] : null,
+                    'revision' => is_numeric($receiptData['result_revision'] ?? null) ? (int) $receiptData['result_revision'] : 0,
+                    'manifestId' => is_numeric($receiptData['manifest_id'] ?? null) ? (int) $receiptData['manifest_id'] : null,
                     'operationId' => $operationId,
                     'planDigest' => $planDigest,
                 ];
             }
 
-            // 2. Conditional update on expected remote revision.
             $nextRevision = $expectedRemote + 1;
-            $updateHead = $pdo->prepare(
-                'UPDATE html_document_heads
-                 SET revision = :next, source_text = :src
-                 WHERE workspace_id = :ws AND document_id = :doc AND revision = :expected
-                 RETURNING revision'
-            );
-            $updateHead->execute([
-                ':next' => $nextRevision,
-                ':src' => $candidateSource,
-                ':ws' => $workspaceId,
-                ':doc' => $documentId,
-                ':expected' => $expectedRemote,
-            ]);
-            $updated = $updateHead->fetch(\PDO::FETCH_ASSOC);
+            $now = CarbonImmutable::now('UTC')->toDateTimeString();
+            $envelope = SourceEnvelope::inspect($candidateSource);
 
-            if ($updated === false) {
-                $pdo->rollBack();
+            $updated = $db->table($headsTable)
+                ->where('tenant_id', $tenantKey)
+                ->where('workspace_id', $workspaceId)
+                ->where('document_id', $documentId)
+                ->where('revision', $expectedRemote)
+                ->update([
+                    'revision' => $nextRevision,
+                    'source_text' => $candidateSource,
+                    'content_sha256' => $envelope['content_sha256'],
+                    'envelope_json' => CanonicalJson::encode($envelope),
+                    'manifest_revision' => $nextRevision,
+                    'updated_at' => $now,
+                ]);
 
+            if ($updated !== 1) {
                 return [
                     'status' => 'stale_remote',
                     'httpStatus' => 412,
@@ -108,39 +198,46 @@ final class ApplySourceMerge
                 ];
             }
 
-            // 3. Insert single manifest snapshot for the new revision.
-            $insertManifest = $pdo->prepare(
-                'INSERT INTO html_asset_manifests (document_id, workspace_id, revision, entries_json)
-                 VALUES (:doc, :ws, :rev, :entries)
-                 RETURNING id'
-            );
-            $insertManifest->execute([
-                ':doc' => $documentId,
-                ':ws' => $workspaceId,
-                ':rev' => $nextRevision,
-                ':entries' => json_encode($mergedAssets, JSON_THROW_ON_ERROR),
+            $manifestId = $db->table($manifestsTable)->insertGetId([
+                'tenant_id' => $tenantKey,
+                'workspace_id' => $workspaceId,
+                'document_id' => $documentId,
+                'revision' => $nextRevision,
+                'idempotency_key' => 'merge:'.$operationId,
+                'payload_digest' => $planDigest,
+                'entries_json' => CanonicalJson::encode($mergedAssets),
+                'created_at' => $now,
             ]);
-            $manifestId = (int) $insertManifest->fetchColumn();
 
-            // 4. Record idempotent operation receipt.
-            $insertOp = $pdo->prepare(
-                'INSERT INTO html_merge_operations (workspace_id, document_id, operation_id, plan_digest, result_revision, manifest_id)
-                 VALUES (:ws, :doc, :op, :digest, :rev, :manifest)'
-            );
-            $insertOp->execute([
-                ':ws' => $workspaceId,
-                ':doc' => $documentId,
-                ':op' => $operationId,
-                ':digest' => $planDigest,
-                ':rev' => $nextRevision,
-                ':manifest' => $manifestId,
+            $receiptPayload = [
+                'operation_id' => $operationId,
+                'plan_digest' => $planDigest,
+                'base_revision' => $expectedRemote,
+                'result_revision' => $nextRevision,
+                'manifest_id' => $manifestId,
+                'content_sha256' => $envelope['content_sha256'],
+                'committed_at' => $now,
+            ];
+
+            $db->table($opsTable)->insert([
+                'tenant_id' => $tenantKey,
+                'workspace_id' => $workspaceId,
+                'document_id' => $documentId,
+                'operation_id' => $operationId,
+                'fingerprint' => $fingerprint,
+                'plan_digest' => $planDigest,
+                'base_revision' => $expectedRemote,
+                'result_revision' => $nextRevision,
+                'manifest_id' => $manifestId,
+                'status' => 'committed',
+                'receipt_json' => CanonicalJson::encode($receiptPayload),
+                'created_at' => $now,
+                'updated_at' => $now,
             ]);
 
             if ($failBeforeCommit) {
-                throw new \RuntimeException('Simulated failure before merge commit');
+                throw new RuntimeException('Simulated failure before merge commit');
             }
-
-            $pdo->commit();
 
             return [
                 'status' => 'committed',
@@ -150,40 +247,50 @@ final class ApplySourceMerge
                 'operationId' => $operationId,
                 'planDigest' => $planDigest,
             ];
-        } catch (\Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            throw $e;
-        }
+        });
     }
 
     /**
-     * Retrieve a previously committed operation receipt by operationId.
+     * Retrieve a previously committed operation receipt.
      *
-     * @return array{operationId:string,planDigest:string,revision:int,manifestId:?int}|null
+     * @return array{
+     *     operationId: string,
+     *     planDigest: string,
+     *     baseRevision: int,
+     *     revision: int,
+     *     manifestId: ?int,
+     *     status: string
+     * }|null
      */
-    public function getOperationStatus(\PDO $pdo, string $workspaceId, string $operationId): ?array
-    {
-        $stmt = $pdo->prepare(
-            'SELECT operation_id, plan_digest, result_revision, manifest_id
-             FROM html_merge_operations
-             WHERE workspace_id = :ws AND operation_id = :op'
-        );
-        $stmt->execute([
-            ':ws' => $workspaceId,
-            ':op' => $operationId,
-        ]);
-        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
-        if ($row === false) {
+    public function getOperationStatus(
+        string $tenantId,
+        string $workspaceId,
+        string $documentId,
+        string $operationId,
+    ): ?array {
+        $tenantKey = HostKeyIdentity::column($tenantId);
+
+        $row = $this->database->connection()
+            ->table($this->tables->table('html_merge_operations'))
+            ->where('tenant_id', $tenantKey)
+            ->where('workspace_id', $workspaceId)
+            ->where('document_id', $documentId)
+            ->where('operation_id', $operationId)
+            ->first(['operation_id', 'plan_digest', 'base_revision', 'result_revision', 'manifest_id', 'status']);
+
+        if ($row === null) {
             return null;
         }
 
+        $data = (array) $row;
+
         return [
-            'operationId' => (string) $row['operation_id'],
-            'planDigest' => (string) $row['plan_digest'],
-            'revision' => (int) $row['result_revision'],
-            'manifestId' => $row['manifest_id'] !== null ? (int) $row['manifest_id'] : null,
+            'operationId' => is_string($data['operation_id'] ?? null) ? $data['operation_id'] : '',
+            'planDigest' => is_string($data['plan_digest'] ?? null) ? $data['plan_digest'] : '',
+            'baseRevision' => is_numeric($data['base_revision'] ?? null) ? (int) $data['base_revision'] : 0,
+            'revision' => is_numeric($data['result_revision'] ?? null) ? (int) $data['result_revision'] : 0,
+            'manifestId' => is_numeric($data['manifest_id'] ?? null) ? (int) $data['manifest_id'] : null,
+            'status' => is_string($data['status'] ?? null) ? $data['status'] : '',
         ];
     }
 }

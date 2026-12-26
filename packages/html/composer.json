@@ -1,18 +1,63 @@
 {
-  "name": "vaulter/html-module",
-  "description": "Standalone HTML source file handler module for Vaulter.",
-  "type": "library",
-  "require": {
-    "php": "^8.2"
-  },
-  "autoload": {
-    "psr-4": {
-      "Vaulter\\Html\\": "src/"
+    "name": "axiomasoft/vaulter-html",
+    "description": "Vaulter HTML & Markdown Source — sandboxed HTML and lossless Markdown source document types, file handlers, asset pinning, 3-way merge, and backlinks for Vaulter.",
+    "type": "library",
+    "license": "proprietary",
+    "homepage": "https://github.com/axiomasoft/vaulter-html",
+    "authors": [
+        {
+            "name": "Dmitry Vostrikov",
+            "email": "dv.vostrikov@gmail.com"
+        }
+    ],
+    "require": {
+        "axiomasoft/packman": "^0.1",
+        "axiomasoft/packman-plugins": "^0.1",
+        "axiomasoft/packman-schema": "^0.1",
+        "axiomasoft/vaulter-core": "^1.0",
+        "axiomasoft/vaulter-documents": "^1.0",
+        "axiomasoft/vaulter-drive": "^1.0",
+        "axiomasoft/vaulter-media": "^1.0",
+        "ext-mbstring": "*",
+        "illuminate/support": "^13.0",
+        "php": ">=8.5 <8.7"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.15",
+        "orchestra/testbench": "^11.3",
+        "pestphp/pest": "^5.2",
+        "phpstan/phpstan": "^2.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "Vaulter\\Html\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Vaulter\\Html\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Vaulter\\Html\\VaulterHtmlServiceProvider"
+            ]
+        },
+        "packman": {
+            "layer": "L3",
+            "type": "capability"
+        },
+        "branch-alias": {
+            "dev-main": "1.0.x-dev"
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
     }
-  },
-  "autoload-dev": {
-    "psr-4": {
-      "Vaulter\\Html\\Tests\\": "tests/"
-    }
-  }
 }

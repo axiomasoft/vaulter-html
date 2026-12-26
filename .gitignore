@@ -1,8 +1,11 @@
 node_modules/
 vendor/
+/composer.lock
+build/
 dist/
 coverage/
 test-results/
 playwright-report/
+.phpunit.cache/
 .DS_Store
 *.log

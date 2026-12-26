@@ -2,27 +2,18 @@
 
 declare(strict_types=1);
 
+use Vaulter\Configuration\DatabaseOptions;
+use Vaulter\Database\VaulterDatabase;
 use Vaulter\Html\Operations\PinManifest;
+use Vaulter\Media\Contracts\Cas\BlobPins;
+use Vaulter\Media\Contracts\Cas\BlobStore;
+use Vaulter\Media\ValueObjects\Cas\BlobScope;
 
-it('commits manifest pins idempotently and rolls back on failure without new pins', function (): void {
-    $dsn = sprintf(
-        'pgsql:host=%s;port=%s;dbname=%s',
-        getenv('DB_HOST') ?: '127.0.0.1',
-        getenv('DB_PORT') ?: '5432',
-        getenv('DB_DATABASE') ?: 'vaulter_html_test',
-    );
-    $pdo = new PDO(
-        $dsn,
-        getenv('DB_USERNAME') ?: 'postgres',
-        getenv('DB_PASSWORD') ?: 'postgres',
-        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-    );
+it('commits manifest pins idempotently, rejects payload digest mismatch with 409, and rolls back on failure', function (): void {
+    $op = app(PinManifest::class);
+    $db = app(VaulterDatabase::class)->connection();
+    $tables = app(DatabaseOptions::class);
 
-    $migration = require __DIR__ . '/../../database/migrations/0001_01_01_001200_create_html_asset_manifests.php';
-    $migration->down($pdo);
-    $migration->up($pdo);
-
-    $op = new PinManifest();
     $entries = [
         [
             'assetId' => 'a1',
@@ -34,24 +25,91 @@ it('commits manifest pins idempotently and rolls back on failure without new pin
         ],
     ];
 
-    // Simulated failure before commit must leave zero new pins.
-    expect(fn () => $op->execute($pdo, 'ws-1', 'doc-1', 0, $entries, 'attempt-fail', true))
+    // Simulated failure before commit must leave zero new pins or manifests.
+    expect(static fn (): array => $op->execute('tenant-1', 'ws-1', 'doc-1', 0, $entries, 'attempt-fail', true))
         ->toThrow(RuntimeException::class);
 
-    $afterFail = (int) $pdo->query('SELECT COUNT(*) FROM html_asset_pins')->fetchColumn();
-    expect($afterFail)->toBe(0);
+    expect($db->table($tables->table('html_asset_pins'))->count())->toBe(0);
+    expect($db->table($tables->table('html_asset_manifests'))->count())->toBe(0);
 
     // Commit and idempotent replay must not increment pin count.
-    $first = $op->execute($pdo, 'ws-1', 'doc-1', 0, $entries, 'attempt-ok');
-    $replay = $op->execute($pdo, 'ws-1', 'doc-1', 0, $entries, 'attempt-ok');
+    $first = $op->execute('tenant-1', 'ws-1', 'doc-1', 0, $entries, 'attempt-ok');
+    $replay = $op->execute('tenant-1', 'ws-1', 'doc-1', 0, $entries, 'attempt-ok');
 
     expect($first['committed'])->toBeTrue();
+    expect($first['status'])->toBe('committed');
     expect($first['pinnedCount'])->toBe(1);
+    expect($replay['status'])->toBe('replayed');
     expect($replay['replayed'])->toBeTrue();
     expect($replay['pinnedCount'])->toBe(1);
+    expect($replay['manifestId'])->toBe($first['manifestId']);
 
-    // Historical revision remains readable.
-    $read = $op->readRevision($pdo, 'ws-1', 'doc-1', 1);
+    // Reusing the same idempotency key with a different payload must return 409 duplicate_payload.
+    $differentEntries = [
+        [
+            'assetId' => 'a2',
+            'relativeName' => 'img/other.png',
+            'blobRef' => 'blob-2',
+            'digest' => hash('sha256', 'other'),
+            'mime' => 'image/png',
+            'size' => 18,
+        ],
+    ];
+    $mismatch = $op->execute('tenant-1', 'ws-1', 'doc-1', 0, $differentEntries, 'attempt-ok');
+    expect($mismatch['status'])->toBe('duplicate_payload');
+    expect($mismatch['httpStatus'])->toBe(409);
+    expect($mismatch['committed'])->toBeFalse();
+
+    // A different idempotency key targeting the already-committed revision must return 412 stale_revision.
+    $stale = $op->execute('tenant-1', 'ws-1', 'doc-1', 0, $differentEntries, 'attempt-new-key');
+    expect($stale['status'])->toBe('stale_revision');
+    expect($stale['httpStatus'])->toBe(412);
+
+    // Tenant isolation: same workspace/doc/key in another tenant succeeds independently.
+    $otherTenant = $op->execute('tenant-2', 'ws-1', 'doc-1', 0, $differentEntries, 'attempt-ok');
+    expect($otherTenant['status'])->toBe('committed');
+    expect($otherTenant['revision'])->toBe(1);
+
+    // Historical revision remains readable per tenant.
+    $read = $op->readRevision('tenant-1', 'ws-1', 'doc-1', 1);
     expect($read)->not->toBeNull();
     expect($read['entries'][0]['relativeName'])->toBe('img/logo.png');
+});
+
+it('pins referenced media blobs through vaulter-media BlobPins inside the same transaction', function (): void {
+    $store = app(BlobStore::class);
+    $pins = app(BlobPins::class);
+    $op = app(PinManifest::class);
+
+    $scope = BlobScope::tenant('tenant-1');
+    $bytes = "\x89PNG\r\n\x1a\nfake-png";
+    $stream = fopen('php://temp', 'r+b');
+    expect($stream)->not->toBeFalse();
+    fwrite($stream, $bytes);
+    rewind($stream);
+
+    $blob = $store->commit($stream, $scope);
+    fclose($stream);
+
+    $entries = [
+        [
+            'assetId' => 'asset-media-1',
+            'relativeName' => 'img/hero.png',
+            'blobRef' => 'blob-ref-hero',
+            'blobId' => $blob->id,
+            'digest' => hash('sha256', $bytes),
+            'mime' => 'image/png',
+            'size' => strlen($bytes),
+        ],
+    ];
+
+    // Failure before commit rolls back BlobPins too.
+    expect(static fn (): array => $op->execute('tenant-1', 'ws-1', 'doc-media', 0, $entries, 'media-fail', true))
+        ->toThrow(RuntimeException::class);
+    expect($pins->countByOwner()[PinManifest::BLOB_PIN_OWNER_TYPE] ?? 0)->toBe(0);
+
+    // Commit pins the blob under html.asset_pin.
+    $res = $op->execute('tenant-1', 'ws-1', 'doc-media', 0, $entries, 'media-ok');
+    expect($res['status'])->toBe('committed');
+    expect($pins->countByOwner()[PinManifest::BLOB_PIN_OWNER_TYPE] ?? 0)->toBe(1);
 });
