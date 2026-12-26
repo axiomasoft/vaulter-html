@@ -1,12 +1,39 @@
 {
   "name": "@vaulter/markdown-source",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "license": "proprietary",
   "type": "module",
-  "main": "./src/index.ts",
+  "engines": {
+    "node": ">=26.13.1"
+  },
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./sourceMap": "./src/sourceMap.ts",
-    "./splice": "./src/splice.ts",
-    "./toManagedDocument": "./src/toManagedDocument.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./sourceMap": {
+      "types": "./dist/sourceMap.d.ts",
+      "import": "./dist/sourceMap.js"
+    },
+    "./splice": {
+      "types": "./dist/splice.d.ts",
+      "import": "./dist/splice.js"
+    },
+    "./toManagedDocument": {
+      "types": "./dist/toManagedDocument.d.ts",
+      "import": "./dist/toManagedDocument.js"
+    },
+    "./wikiTargets": {
+      "types": "./dist/wikiTargets.d.ts",
+      "import": "./dist/wikiTargets.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   }
 }

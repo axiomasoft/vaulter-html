@@ -1,46 +1,26 @@
 {
-  "schemaVersion": "1.0",
   "id": "vaulter/html-source",
-  "name": "vaulter-html",
-  "version": "0.1.0",
-  "moduleKey": "vaulter/html-source",
-  "exporterKeyCollision": false,
-  "separateFrom": "vaulter/html",
-  "mimeTypes": [
-    "text/html"
+  "version": "1.0.0",
+  "hostProtocolMajor": 1,
+  "title": "Vaulter HTML & Markdown Source",
+  "dependencies": [
+    { "id": "vaulter/core" },
+    { "id": "vaulter/drive" },
+    { "id": "vaulter/documents" },
+    { "id": "vaulter/media" }
   ],
-  "handlers": {
-    "file": "Vaulter\\Html\\HtmlSourceFileHandler",
-    "vue": "vaulter/html-source"
-  },
-  "capabilities": {
-    "sourcePreservation": true,
-    "staticPreview": true,
-    "sandboxedIframe": true,
-    "inlineMimeExpansion": false
-  },
-  "ports": {
-    "required": [
-      "byteReader",
-      "authorization"
-    ],
-    "optional": [
-      "rangeMap",
-      "imageReencoder"
-    ]
-  },
-  "budgets": {
-    "maxBytes": 4194304,
-    "maxNodes": 50000,
-    "maxDepth": 128
-  },
-  "isolation": {
-    "sandbox": "",
-    "referrerPolicy": "no-referrer",
-    "allowScripts": false,
-    "allowForms": false,
-    "allowNetwork": false,
-    "allowIpc": false,
-    "fallbackMode": "text-only"
-  }
+  "handlers": [
+    "vaulter/html-source",
+    "vaulter/markdown-source"
+  ],
+  "capabilities": [
+    "source-preservation",
+    "static-preview",
+    "sandboxed-iframe",
+    "markdown-source",
+    "markdown-backlinks",
+    "asset-manifest",
+    "three-way-merge",
+    "managed-conversion"
+  ]
 }

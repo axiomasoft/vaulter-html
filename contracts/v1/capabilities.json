@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "1.0",
+  "moduleId": "vaulter/html-source",
+  "markdownModuleId": "vaulter/markdown-source",
+  "exporterKeyCollision": false,
+  "separateFrom": {
+    "html": "vaulter/html",
+    "markdown": "vaulter/markdown"
+  },
+  "mimeTypes": {
+    "html": ["text/html"],
+    "markdown": ["text/markdown"]
+  },
+  "handlers": {
+    "php": [
+      "Vaulter\\Html\\HtmlSourceFileHandler",
+      "Vaulter\\Html\\MarkdownSourceFileHandler"
+    ],
+    "vue": [
+      "vaulter/html-source",
+      "vaulter/markdown-source"
+    ]
+  },
+  "capabilities": {
+    "sourcePreservation": true,
+    "staticPreview": true,
+    "sandboxedIframe": true,
+    "inlineMimeExpansion": false,
+    "threeWayMerge": true,
+    "markdownBacklinks": true,
+    "managedConversion": true
+  },
+  "ports": {
+    "required": [
+      "byteReader",
+      "authorization"
+    ],
+    "optional": [
+      "rangeMap",
+      "imageReencoder",
+      "blobPins"
+    ]
+  },
+  "budgets": {
+    "maxBytes": 4194304,
+    "maxNodes": 50000,
+    "maxDepth": 128,
+    "maxSingleFileExportBytes": 20971520
+  },
+  "isolation": {
+    "sandbox": "",
+    "referrerPolicy": "no-referrer",
+    "allowScripts": false,
+    "allowForms": false,
+    "allowNetwork": false,
+    "allowIpc": false,
+    "fallbackMode": "text-only"
+  }
+}

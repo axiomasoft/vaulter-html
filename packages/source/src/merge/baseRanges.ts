@@ -1,3 +1,5 @@
+import { buildUtf16ToByteTable } from '../map.js';
+
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
@@ -71,7 +73,51 @@ export function isValidUtf8Boundary(bytes: Uint8Array, offset: number): boolean 
   return (bytes[offset] & 0xc0) !== 0x80;
 }
 
-export function isValidTextBoundary(bytes: Uint8Array, text: string, offset: number): boolean {
+interface ByteRange {
+  from: number;
+  to: number;
+}
+
+/**
+ * Collect indivisible HTML entity byte ranges in a single O(N) pass using a
+ * precomputed UTF-16 -> UTF-8 byte offset table.
+ */
+function collectEntityByteRanges(text: string): ByteRange[] {
+  const offsetTable = buildUtf16ToByteTable(text);
+  const ranges: ByteRange[] = [];
+  const entityRegex = /&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/g;
+  let match: RegExpExecArray | null;
+  while ((match = entityRegex.exec(text)) !== null) {
+    ranges.push({
+      from: offsetTable[match.index],
+      to: offsetTable[match.index + match[0].length],
+    });
+  }
+  return ranges;
+}
+
+function isOffsetInsideAnyRange(ranges: readonly ByteRange[], offset: number): boolean {
+  let lo = 0;
+  let hi = ranges.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const span = ranges[mid];
+    if (offset <= span.from) {
+      hi = mid - 1;
+    } else if (offset >= span.to) {
+      lo = mid + 1;
+    } else {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isValidTextBoundaryWithEntities(
+  bytes: Uint8Array,
+  entityRanges: readonly ByteRange[],
+  offset: number,
+): boolean {
   if (!isValidUtf8Boundary(bytes, offset)) {
     return false;
   }
@@ -83,16 +129,21 @@ export function isValidTextBoundary(bytes: Uint8Array, text: string, offset: num
     return false;
   }
   // Do not split an HTML entity (&name; or &#123; or &#x1a;)
-  const entityRegex = /&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/g;
-  let match: RegExpExecArray | null;
-  while ((match = entityRegex.exec(text)) !== null) {
-    const startByte = utf8Encoder.encode(text.slice(0, match.index)).length;
-    const endByte = startByte + utf8Encoder.encode(match[0]).length;
-    if (offset > startByte && offset < endByte) {
-      return false;
-    }
+  return !isOffsetInsideAnyRange(entityRanges, offset);
+}
+
+export function isValidTextBoundary(bytes: Uint8Array, text: string, offset: number): boolean {
+  if (!isValidUtf8Boundary(bytes, offset)) {
+    return false;
   }
-  return true;
+  if (offset === 0 || offset === bytes.length) {
+    return true;
+  }
+  if (bytes[offset - 1] === 0x0d && bytes[offset] === 0x0a) {
+    return false;
+  }
+  const entityRanges = collectEntityByteRanges(text);
+  return !isOffsetInsideAnyRange(entityRanges, offset);
 }
 
 export function validateWitness(
@@ -100,6 +151,7 @@ export function validateWitness(
   witness: readonly RangeEdit[],
 ): WitnessValidationResult {
   const bytes = utf8Encoder.encode(baseBody);
+  const entityRanges = collectEntityByteRanges(baseBody);
   const edits: RangeEdit[] = [];
 
   for (const edit of witness) {
@@ -113,8 +165,8 @@ export function validateWitness(
       return { ok: false, reason: 'invalid_boundary' };
     }
     if (
-      !isValidTextBoundary(bytes, baseBody, edit.from) ||
-      !isValidTextBoundary(bytes, baseBody, edit.to)
+      !isValidTextBoundaryWithEntities(bytes, entityRanges, edit.from) ||
+      !isValidTextBoundaryWithEntities(bytes, entityRanges, edit.to)
     ) {
       return { ok: false, reason: 'invalid_boundary' };
     }
@@ -156,26 +208,26 @@ interface Token {
 
 function tokenize(text: string): Token[] {
   const tokens: Token[] = [];
+  const stickyEntityRe = /&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/y;
   let byteOffset = 0;
   let i = 0;
 
   while (i < text.length) {
     // CRLF as single token
     if (text[i] === '\r' && text[i + 1] === '\n') {
-      const tok = '\r\n';
-      tokens.push({ text: tok, startByte: byteOffset, endByte: byteOffset + 2 });
+      tokens.push({ text: '\r\n', startByte: byteOffset, endByte: byteOffset + 2 });
       byteOffset += 2;
       i += 2;
       continue;
     }
 
-    // HTML entity as single token
+    // HTML entity as single token (O(1) sticky match, no O(N) substring copy)
     if (text[i] === '&') {
-      const rest = text.slice(i);
-      const entityMatch = /^&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/.exec(rest);
+      stickyEntityRe.lastIndex = i;
+      const entityMatch = stickyEntityRe.exec(text);
       if (entityMatch) {
         const tok = entityMatch[0];
-        const len = utf8Encoder.encode(tok).length;
+        const len = tok.length; // ASCII entity characters are 1 byte each in UTF-8
         tokens.push({ text: tok, startByte: byteOffset, endByte: byteOffset + len });
         byteOffset += len;
         i += tok.length;
@@ -190,7 +242,7 @@ function tokenize(text: string): Token[] {
         j++;
       }
       const tok = text.slice(i, j);
-      const len = utf8Encoder.encode(tok).length;
+      const len = tok.length; // ASCII digits are 1 byte each
       tokens.push({ text: tok, startByte: byteOffset, endByte: byteOffset + len });
       byteOffset += len;
       i = j;
@@ -200,7 +252,7 @@ function tokenize(text: string): Token[] {
     // Single Unicode code point (handles surrogate pairs like emoji)
     const cp = text.codePointAt(i)!;
     const ch = String.fromCodePoint(cp);
-    const len = utf8Encoder.encode(ch).length;
+    const len = cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
     tokens.push({ text: ch, startByte: byteOffset, endByte: byteOffset + len });
     byteOffset += len;
     i += ch.length;
