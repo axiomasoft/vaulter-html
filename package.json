@@ -1,25 +1,36 @@
 {
   "name": "vaulter-html",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
+  "license": "proprietary",
   "type": "module",
+  "engines": {
+    "node": ">=26.13.1"
+  },
   "workspaces": [
+    "packages/assets",
     "packages/source",
     "packages/markdown",
-    "packages/vue",
-    "packages/assets",
-    "packages/export"
+    "packages/export",
+    "packages/vue"
   ],
   "scripts": {
+    "build": "npm run build --workspace @vaulter/html-assets && npm run build --workspace @vaulter/html-source && npm run build --workspace @vaulter/markdown-source && npm run build --workspace @vaulter/html-export && npm run build --workspace @vaulter/html-vue",
+    "typecheck": "npm run build --workspace @vaulter/html-assets && npm run build --workspace @vaulter/html-source && npm run build --workspace @vaulter/markdown-source && npm run build --workspace @vaulter/html-export && vue-tsc --noEmit && npm run typecheck --workspace @vaulter/html-vue",
     "test": "vitest run",
     "test:e2e": "playwright test tests/consumer/preview.spec.ts",
-    "test:contract": "node tests/consumer/host-contract.mjs",
-    "typecheck": "vue-tsc --noEmit"
+    "test:contract": "node tests/consumer/host-contract.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0",
     "@types/node": "^24.19.5",
+    "@vitejs/plugin-vue": "^5.2.0",
+    "@vue/test-utils": "^2.4.6",
+    "happy-dom": "^20.10.6",
+    "parse5": "^7.2.1",
     "typescript": "^5.7.0",
+    "vite": "^6.0.0",
+    "vite-plugin-dts": "^4.3.0",
     "vitest": "^2.1.0",
     "vue": "^3.5.47",
     "vue-tsc": "^2.2.12"

@@ -1,11 +1,35 @@
 {
   "name": "@vaulter/html-assets",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "license": "proprietary",
   "type": "module",
-  "main": "./src/index.ts",
+  "engines": {
+    "node": ">=26.13.1"
+  },
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./manifest": "./src/manifest.ts",
-    "./prepareCopy": "./src/prepareCopy.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./manifest": {
+      "types": "./dist/manifest.d.ts",
+      "import": "./dist/manifest.js"
+    },
+    "./mergeManifest": {
+      "types": "./dist/mergeManifest.d.ts",
+      "import": "./dist/mergeManifest.js"
+    },
+    "./prepareCopy": {
+      "types": "./dist/prepareCopy.d.ts",
+      "import": "./dist/prepareCopy.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   }
 }

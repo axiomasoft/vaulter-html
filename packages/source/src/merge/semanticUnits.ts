@@ -1,3 +1,4 @@
+import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5';
 import type { RangeEdit } from './baseRanges.js';
 
 const utf8Encoder = new TextEncoder();
@@ -33,7 +34,7 @@ export function findMarkdownProtectedUnits(baseBody: string): ProtectedUnit[] {
 
   // 2. Fenced code blocks (``` or ~~~)
   let fenceIndex = 0;
-  let searchPos = fmMatch ? fmMatch[0].length : 0;
+  const searchPos = fmMatch ? fmMatch[0].length : 0;
   const lines = baseBody.slice(searchPos).split(/(\r?\n)/);
   let lineByteOffset = utf8Encoder.encode(baseBody.slice(0, searchPos)).length;
   let openMarker: string | null = null;
@@ -116,23 +117,41 @@ interface HtmlElementToken {
   endIndex: number;
 }
 
-function parseTopLevelElements(html: string): HtmlElementToken[] {
-  const elements: HtmlElementToken[] = [];
-  const regex = /<([a-zA-Z][a-zA-Z0-9-]*)(\s[^>]*)?>([\s\S]*?)<\/\1>/g;
-  let match: RegExpExecArray | null;
+function isElement(node: DefaultTreeAdapterTypes.ChildNode): node is DefaultTreeAdapterTypes.Element {
+  return 'tagName' in node;
+}
 
-  while ((match = regex.exec(html)) !== null) {
-    const tag = match[1].toLowerCase();
-    const attrs = match[2] ?? '';
-    const inner = match[3];
-    const idMatch = /\bid="([^"]+)"/.exec(attrs) ?? /\bid='([^']+)'/.exec(attrs);
+/**
+ * Parse top-level HTML elements using `parse5` (`sourceCodeLocationInfo: true`),
+ * handling nested same-tag elements, quoted `>` attributes, comments, and raw-text tags.
+ */
+function parseTopLevelElements(html: string): HtmlElementToken[] {
+  const fragment = parseFragment(html, { sourceCodeLocationInfo: true });
+  const elements: HtmlElementToken[] = [];
+
+  for (const child of fragment.childNodes) {
+    if (!isElement(child)) {
+      continue;
+    }
+    const loc = child.sourceCodeLocation;
+    if (!loc || !loc.startTag) {
+      continue;
+    }
+
+    const idAttr = child.attrs.find((a) => a.name.toLowerCase() === 'id');
+    const id = idAttr && idAttr.value.length > 0 ? idAttr.value : null;
+    const outer = html.slice(loc.startOffset, loc.endOffset);
+    const inner = loc.endTag
+      ? html.slice(loc.startTag.endOffset, loc.endTag.startOffset)
+      : html.slice(loc.startTag.endOffset, loc.endOffset);
+
     elements.push({
-      tag,
-      id: idMatch ? idMatch[1] : null,
-      outer: match[0],
+      tag: child.tagName.toLowerCase(),
+      id,
+      outer,
       inner,
-      startIndex: match.index,
-      endIndex: match.index + match[0].length,
+      startIndex: loc.startOffset,
+      endIndex: loc.endOffset,
     });
   }
 

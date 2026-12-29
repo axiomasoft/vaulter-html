@@ -6,6 +6,7 @@ export {
   buildAssetManifest,
   detectImageMime,
   normalizeRelativeName,
+  sha256Hex,
   validateAssetAccess,
   type AssetCandidate,
   type AssetManifest,

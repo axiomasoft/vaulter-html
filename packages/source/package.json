@@ -1,11 +1,35 @@
 {
   "name": "@vaulter/html-source",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "license": "proprietary",
   "type": "module",
-  "main": "./src/index.ts",
+  "engines": {
+    "node": ">=26.13.1"
+  },
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./envelope": "./src/envelope.ts",
-    "./staticTree": "./src/staticTree.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./envelope": {
+      "types": "./dist/envelope.d.ts",
+      "import": "./dist/envelope.js"
+    },
+    "./staticTree": {
+      "types": "./dist/staticTree.d.ts",
+      "import": "./dist/staticTree.js"
+    }
+  },
+  "dependencies": {
+    "@vaulter/html-assets": "*",
+    "parse5": "^7.2.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   }
 }

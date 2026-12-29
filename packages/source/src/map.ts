@@ -1,3 +1,4 @@
+import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5';
 import { hasUtf8Bom } from './envelope.js';
 
 const utf8Encoder = new TextEncoder();
@@ -48,24 +49,42 @@ export type SnippetMatchResult =
   | { status: 'ambiguous'; candidates: ByteSpan[] }
   | { status: 'not_found'; nearest?: ByteSpan };
 
-const VOID_TAGS = new Set([
-  'area',
-  'base',
-  'br',
-  'col',
-  'embed',
-  'hr',
-  'img',
-  'input',
-  'link',
-  'meta',
-  'param',
-  'source',
-  'track',
-  'wbr',
-]);
-
 const HIDDEN_TAGS = new Set(['script', 'style', 'template', 'noscript']);
+const FORBIDDEN_ATTR_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Build a single O(N) lookup table mapping every UTF-16 code unit index [0..text.length]
+ * to its exact UTF-8 byte offset.
+ */
+export function buildUtf16ToByteTable(text: string): Uint32Array {
+  const len = text.length;
+  const table = new Uint32Array(len + 1);
+  let byteOffset = 0;
+
+  for (let i = 0; i < len; i++) {
+    table[i] = byteOffset;
+    const code = text.charCodeAt(i);
+    if (code <= 0x7f) {
+      byteOffset += 1;
+    } else if (code <= 0x7ff) {
+      byteOffset += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < len) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        // Surrogate pair encodes to 4 UTF-8 bytes across 2 UTF-16 code units.
+        table[i + 1] = byteOffset + 4;
+        byteOffset += 4;
+        i += 1;
+        continue;
+      }
+      byteOffset += 3;
+    } else {
+      byteOffset += 3;
+    }
+  }
+  table[len] = byteOffset;
+  return table;
+}
 
 export function stripBom(input: Uint8Array | string): { bom: boolean; contentBytes: Uint8Array } {
   if (typeof input === 'string') {
@@ -86,7 +105,7 @@ function isHiddenByAttrs(tag: string, attrs: Record<string, string>): boolean {
   if (HIDDEN_TAGS.has(tag)) {
     return true;
   }
-  if ('hidden' in attrs) {
+  if (Object.prototype.hasOwnProperty.call(attrs, 'hidden')) {
     return true;
   }
   if ((attrs['aria-hidden'] ?? '').toLowerCase() === 'true') {
@@ -99,20 +118,22 @@ function isHiddenByAttrs(tag: string, attrs: Record<string, string>): boolean {
   return false;
 }
 
-function parseRawAttrs(rawAttrs: string): Record<string, string> {
-  const attrs: Record<string, string> = {};
-  const attrRegex =
-    /([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-  let match: RegExpExecArray | null;
-  while ((match = attrRegex.exec(rawAttrs)) !== null) {
-    const name = match[1].toLowerCase();
-    const value = match[2] ?? match[3] ?? match[4] ?? '';
-    attrs[name] = value;
+function toSafeAttrs(rawAttrs: ReadonlyArray<{ name: string; value: string }>): Record<string, string> {
+  const attrs: Record<string, string> = Object.create(null);
+  for (const attr of rawAttrs) {
+    const name = attr.name.toLowerCase();
+    if (!FORBIDDEN_ATTR_KEYS.has(name)) {
+      attrs[name] = attr.value;
+    }
   }
   return attrs;
 }
 
-function collectIndivisibleTokens(text: string, contentBytes: Uint8Array): IndivisibleToken[] {
+function collectIndivisibleTokens(
+  text: string,
+  contentBytes: Uint8Array,
+  offsetTable: Uint32Array,
+): IndivisibleToken[] {
   const tokens: IndivisibleToken[] = [];
 
   // CRLF byte pairs
@@ -123,12 +144,12 @@ function collectIndivisibleTokens(text: string, contentBytes: Uint8Array): Indiv
     }
   }
 
-  // HTML entities: named, decimal, or hex
+  // HTML entities: named, decimal, or hex (O(1) offset lookup via offsetTable)
   const entityRegex = /&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g;
   let match: RegExpExecArray | null;
   while ((match = entityRegex.exec(text)) !== null) {
-    const from = utf16ToByteOffset(text, match.index);
-    const to = utf16ToByteOffset(text, match.index + match[0].length);
+    const from = offsetTable[match.index];
+    const to = offsetTable[match.index + match[0].length];
     tokens.push({ kind: 'entity', span: { from, to } });
   }
 
@@ -161,7 +182,6 @@ export function isValidByteBoundary(map: ParseMap, offset: number): boolean {
   if (!Number.isInteger(offset) || offset < 0 || offset > map.byteLength) {
     return false;
   }
-  // UTF-8 continuation bytes have the bit pattern 10xxxxxx (0x80..0xBF).
   if (offset > 0 && offset < map.byteLength) {
     const b = map.contentBytes[offset];
     if ((b & 0xc0) === 0x80) {
@@ -196,9 +216,17 @@ export function validateByteSpan(
   return { ok: true };
 }
 
+function isElement(node: DefaultTreeAdapterTypes.ChildNode): node is DefaultTreeAdapterTypes.Element {
+  return 'tagName' in node;
+}
+
+function isText(node: DefaultTreeAdapterTypes.ChildNode): node is DefaultTreeAdapterTypes.TextNode {
+  return node.nodeName === '#text';
+}
+
 /**
- * Build a byte-accurate parse map of HTML elements without injecting synthetic
- * attributes into the source. Byte spans are relative to content without BOM.
+ * Build a byte-accurate parse map of HTML elements using `parse5` `sourceCodeLocationInfo`
+ * without injecting synthetic attributes into the source. Byte spans are relative to content without BOM.
  */
 export function buildParseMap(
   input: Uint8Array | string,
@@ -206,56 +234,78 @@ export function buildParseMap(
 ): ParseMap {
   const { bom, contentBytes } = stripBom(input);
   const text = utf8Decoder.decode(contentBytes);
-  const indivisible = collectIndivisibleTokens(text, contentBytes);
+  const offsetTable = buildUtf16ToByteTable(text);
+  const indivisible = collectIndivisibleTokens(text, contentBytes, offsetTable);
 
   const elements: ParseMapElement[] = [];
   const elementsById = new Map<string, ParseMapElement>();
-  const stack: Array<{ element: ParseMapElement; siblingCounter: number }> = [];
-  let rootSiblingCounter = 0;
+  const fragment = parseFragment(text, { sourceCodeLocationInfo: true });
 
-  const tokenRegex =
-    /<!--[\s\S]*?-->|<\/([a-zA-Z][a-zA-Z0-9-]*)\s*>|<([a-zA-Z][a-zA-Z0-9-]*)(\s[^>]*?)?(\/?)>|([^<]+)/g;
-  let match: RegExpExecArray | null;
+  function walkChildren(
+    children: DefaultTreeAdapterTypes.ChildNode[],
+    parentElement: ParseMapElement | null,
+    ancestors: ParseMapElement[],
+  ): void {
+    let siblingCounter = 0;
 
-  while ((match = tokenRegex.exec(text)) !== null) {
-    const startByte = utf16ToByteOffset(text, match.index);
-    const endByte = utf16ToByteOffset(text, match.index + match[0].length);
-    const closingTag = match[1]?.toLowerCase();
-    const openingTag = match[2]?.toLowerCase();
-    const rawAttrs = match[3] ?? '';
-    const selfClosing = match[4] === '/';
-    const textChunk = match[5];
-
-    if (closingTag) {
-      for (let i = stack.length - 1; i >= 0; i--) {
-        if (stack[i].element.tag === closingTag) {
-          const el = stack[i].element;
-          el.closeTagSpan = { from: startByte, to: endByte };
-          el.innerSpan = { from: el.openTagSpan.to, to: startByte };
-          el.span = { from: el.openTagSpan.from, to: endByte };
-          stack.length = i;
-          break;
+    for (const child of children) {
+      if (isText(child)) {
+        if (parentElement && child.sourceCodeLocation) {
+          const from = offsetTable[child.sourceCodeLocation.startOffset];
+          const to = offsetTable[child.sourceCodeLocation.endOffset];
+          if (to > from) {
+            parentElement.textSpans.push({ from, to });
+          }
         }
+        continue;
       }
-      continue;
-    }
 
-    if (openingTag) {
-      const parentEntry = stack.length > 0 ? stack[stack.length - 1] : null;
-      const parentId = parentEntry ? parentEntry.element.sectionId : null;
-      const idx = parentEntry ? parentEntry.siblingCounter++ : rootSiblingCounter++;
-      const sectionId = parentId ? `${parentId}/${openingTag}[${idx}]` : `/${openingTag}[${idx}]`;
-      const attrs = parseRawAttrs(rawAttrs);
-      const hidden = isHiddenByAttrs(openingTag, attrs) || Boolean(parentEntry?.element.hidden);
+      if (!isElement(child)) {
+        continue;
+      }
+
+      const loc = child.sourceCodeLocation;
+      // Skip synthetic elements implicitly inserted by HTML5 tree construction (e.g. implied <tbody>).
+      if (!loc || !loc.startTag) {
+        if (child.childNodes && child.childNodes.length > 0) {
+          walkChildren(child.childNodes, parentElement, ancestors);
+        }
+        continue;
+      }
+
+      const tag = child.tagName.toLowerCase();
+      const idx = siblingCounter++;
+      const parentId = parentElement ? parentElement.sectionId : null;
+      const sectionId = parentId ? `${parentId}/${tag}[${idx}]` : `/${tag}[${idx}]`;
+      const attrs = toSafeAttrs(child.attrs);
+      const hidden = isHiddenByAttrs(tag, attrs) || Boolean(parentElement?.hidden);
+
+      const openTagSpan: ByteSpan = {
+        from: offsetTable[loc.startTag.startOffset],
+        to: offsetTable[loc.startTag.endOffset],
+      };
+      const closeTagSpan: ByteSpan | null = loc.endTag
+        ? {
+            from: offsetTable[loc.endTag.startOffset],
+            to: offsetTable[loc.endTag.endOffset],
+          }
+        : null;
+      const span: ByteSpan = {
+        from: offsetTable[loc.startOffset],
+        to: offsetTable[loc.endOffset],
+      };
+      const innerSpan: ByteSpan = closeTagSpan
+        ? { from: openTagSpan.to, to: closeTagSpan.from }
+        : { from: openTagSpan.to, to: span.to };
 
       const element: ParseMapElement = {
         sectionId,
         parentId,
-        tag: openingTag,
-        span: { from: startByte, to: endByte },
-        innerSpan: { from: endByte, to: endByte },
-        openTagSpan: { from: startByte, to: endByte },
-        closeTagSpan: null,
+        tag,
+        span,
+        innerSpan,
+        openTagSpan,
+        closeTagSpan,
         textSpans: [],
         hidden,
         hasHiddenDescendant: false,
@@ -266,24 +316,20 @@ export function buildParseMap(
       elementsById.set(sectionId, element);
 
       if (hidden) {
-        for (const ancestor of stack) {
-          ancestor.element.hasHiddenDescendant = true;
+        for (const ancestor of ancestors) {
+          ancestor.hasHiddenDescendant = true;
         }
       }
 
-      if (!VOID_TAGS.has(openingTag) && !selfClosing) {
-        stack.push({ element, siblingCounter: 0 });
-      }
-      continue;
-    }
-
-    if (textChunk !== undefined && stack.length > 0) {
-      const current = stack[stack.length - 1].element;
-      if (endByte > startByte) {
-        current.textSpans.push({ from: startByte, to: endByte });
+      if (child.childNodes && child.childNodes.length > 0) {
+        ancestors.push(element);
+        walkChildren(child.childNodes, element, ancestors);
+        ancestors.pop();
       }
     }
   }
+
+  walkChildren(fragment.childNodes, null, []);
 
   return {
     revision: options.revision ?? 'rev-0',

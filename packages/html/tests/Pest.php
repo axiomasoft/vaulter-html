@@ -2,4 +2,7 @@
 
 declare(strict_types=1);
 
-uses(Vaulter\Html\Tests\TestCase::class)->in('Feature');
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Vaulter\Html\Tests\TestCase;
+
+uses(TestCase::class, RefreshDatabase::class)->in('Feature');

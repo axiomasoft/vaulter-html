@@ -1,0 +1,78 @@
+{
+    "schema": "vaulter.release/v2",
+    "php": [
+        {
+            "name": "axiomasoft/vaulter-html",
+            "path": "packages/html",
+            "split": "axiomasoft/vaulter-html",
+            "channel": "private",
+            "release_line": "php-html",
+            "tag_prefix": "html-v",
+            "license": "proprietary",
+            "access": "restricted",
+            "tested_ranges": {
+                "axiomasoft/vaulter-core": "^1.0",
+                "axiomasoft/vaulter-drive": "^1.0",
+                "axiomasoft/vaulter-documents": "^1.0",
+                "axiomasoft/vaulter-media": "^1.0"
+            }
+        }
+    ],
+    "npm": [
+        {
+            "name": "@vaulter/html-source",
+            "path": "packages/source",
+            "api": "1",
+            "channel": "private",
+            "release_line": "npm-html-source",
+            "tag_prefix": "@vaulter/html-source@",
+            "registry": "https://registry.npmjs.org",
+            "access": "restricted",
+            "tested_ranges": {}
+        },
+        {
+            "name": "@vaulter/markdown-source",
+            "path": "packages/markdown",
+            "api": "1",
+            "channel": "private",
+            "release_line": "npm-markdown-source",
+            "tag_prefix": "@vaulter/markdown-source@",
+            "registry": "https://registry.npmjs.org",
+            "access": "restricted",
+            "tested_ranges": {}
+        },
+        {
+            "name": "@vaulter/html-assets",
+            "path": "packages/assets",
+            "api": "1",
+            "channel": "private",
+            "release_line": "npm-html-assets",
+            "tag_prefix": "@vaulter/html-assets@",
+            "registry": "https://registry.npmjs.org",
+            "access": "restricted",
+            "tested_ranges": {}
+        },
+        {
+            "name": "@vaulter/html-export",
+            "path": "packages/export",
+            "api": "1",
+            "channel": "private",
+            "release_line": "npm-html-export",
+            "tag_prefix": "@vaulter/html-export@",
+            "registry": "https://registry.npmjs.org",
+            "access": "restricted",
+            "tested_ranges": {}
+        },
+        {
+            "name": "@vaulter/html-vue",
+            "path": "packages/vue",
+            "api": "1",
+            "channel": "private",
+            "release_line": "npm-html-vue",
+            "tag_prefix": "@vaulter/html-vue@",
+            "registry": "https://registry.npmjs.org",
+            "access": "restricted",
+            "tested_ranges": {}
+        }
+    ]
+}

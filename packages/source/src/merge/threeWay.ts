@@ -10,7 +10,7 @@ import {
   detectHtmlStructuralConflicts,
   detectMarkdownUnitConflicts,
 } from './semanticUnits.js';
-import { mergeAssetManifest } from '../../../assets/src/mergeManifest.js';
+import { mergeAssetManifest } from '@vaulter/html-assets';
 
 export interface MergeSnapshot {
   profile?: string;

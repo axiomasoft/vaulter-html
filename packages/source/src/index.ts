@@ -11,17 +11,22 @@ export {
 } from './envelope.js';
 
 export {
+  DEFAULT_MAX_DATA_URI_BYTES,
   DEFAULT_MAX_DEPTH,
   DEFAULT_MAX_NODES,
   buildStaticTree,
+  decodeStrictBase64,
+  isSafeRasterDataUri,
   renderStaticNodesToHtml,
   type ExcludedItem,
   type StaticNode,
+  type StaticTreeOptions,
   type StaticTreeResult,
 } from './staticTree.js';
 
 export {
   buildParseMap,
+  buildUtf16ToByteTable,
   byteToUtf16Offset,
   findSnippet,
   isValidByteBoundary,

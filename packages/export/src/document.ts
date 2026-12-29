@@ -1,4 +1,4 @@
-import type { StaticNode } from '../../source/src/staticTree.js';
+import type { StaticNode } from '@vaulter/html-source';
 
 export type SemanticIrNodeType =
   | 'document'

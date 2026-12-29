@@ -1,12 +1,37 @@
 {
   "name": "@vaulter/html-vue",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "Interactive Vue 3 HTML & Markdown Source editors, diff review, backlinks, and typed HTTP client for Vaulter.",
+  "license": "proprietary",
   "type": "module",
-  "main": "./src/index.ts",
+  "engines": {
+    "node": ">=26.13.1"
+  },
+  "vaulter": {
+    "api": "1"
+  },
+  "files": ["dist"],
+  "main": "./dist/vaulter-html-vue.js",
+  "module": "./dist/vaulter-html-vue.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/vaulter-html-vue.js"
+    },
+    "./style.css": "./dist/vaulter-html-vue.css"
+  },
+  "dependencies": {
+    "@vaulter/html-assets": "*",
+    "@vaulter/html-export": "*",
+    "@vaulter/html-source": "*",
+    "@vaulter/markdown-source": "*"
   },
   "peerDependencies": {
-    "vue": "^3.4.0"
+    "vue": "^3.5.0"
+  },
+  "scripts": {
+    "build": "vue-tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "vue-tsc -p tsconfig.json --noEmit"
   }
 }

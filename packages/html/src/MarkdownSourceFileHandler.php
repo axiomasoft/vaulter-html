@@ -4,18 +4,67 @@ declare(strict_types=1);
 
 namespace Vaulter\Html;
 
-final class MarkdownSourceFileHandler
+use Packman\Attributes\Api;
+use Vaulter\Drive\Contracts\Handlers\FileHandler;
+use Vaulter\Drive\ValueObjects\Handlers\ContentCapabilities;
+use Vaulter\Drive\ValueObjects\Handlers\FileDescriptor;
+use Vaulter\Drive\ValueObjects\Handlers\ViewerDescriptor;
+
+#[Api(since: '1.0')]
+final class MarkdownSourceFileHandler implements FileHandler
 {
-    public const KEY = 'vaulter/markdown-source';
+    public const string KEY = HtmlModule::MARKDOWN_MODULE_KEY;
+
+    public const int PRIORITY = 90;
 
     /** @var list<string> */
-    public const MIME_TYPES = ['text/markdown'];
+    public const array MIME_TYPES = HtmlModule::MARKDOWN_MIME_TYPES;
 
-    public const DEFAULT_MAX_BYTES = 4_194_304; // 4 MiB
+    public const int DEFAULT_MAX_BYTES = 4_194_304; // 4 MiB
 
     public function key(): string
     {
         return self::KEY;
+    }
+
+    /** @return list<string> */
+    public function mimeTypes(): array
+    {
+        return self::MIME_TYPES;
+    }
+
+    /** @return list<string> */
+    public function extensions(): array
+    {
+        return ['md', 'markdown'];
+    }
+
+    public function priority(): int
+    {
+        return self::PRIORITY;
+    }
+
+    public function capabilities(FileDescriptor $file): ContentCapabilities
+    {
+        return new ContentCapabilities(
+            editable: true,
+            previewable: true,
+            downloadable: true,
+            thumbnailable: false,
+            collaborative: false,
+        );
+    }
+
+    public function viewer(FileDescriptor $file): ViewerDescriptor
+    {
+        return new ViewerDescriptor(
+            key: self::KEY,
+            props: [
+                'mode' => 'markdown-source',
+                'inline_safe' => false,
+                'offer_markdown_mode' => $file->canonicalMime() === 'text/plain' && $this->isMarkdownExtension($file->filename),
+            ],
+        );
     }
 
     public function supports(string $mimeType): bool
@@ -40,7 +89,7 @@ final class MarkdownSourceFileHandler
             return false;
         }
 
-        if (! $this->isMarkdownExtension($filename)) {
+        if (!$this->isMarkdownExtension($filename)) {
             return false;
         }
 
@@ -72,7 +121,7 @@ final class MarkdownSourceFileHandler
         bool $openAsMarkdown = false,
         int $maxBytes = self::DEFAULT_MAX_BYTES,
     ): array {
-        if (! $authorized) {
+        if (!$authorized) {
             return [
                 'allowed' => false,
                 'key' => self::KEY,
@@ -100,10 +149,10 @@ final class MarkdownSourceFileHandler
         $mode = 'markdown-source';
         $reason = null;
 
-        if (! $isUtf8) {
+        if (!$isUtf8) {
             $mode = 'convert-copy';
             $reason = 'Unknown encoding; offer UTF-8 conversion into a separate copy.';
-        } elseif ($normalizedMime === 'text/plain' && ! $openAsMarkdown) {
+        } elseif ($normalizedMime === 'text/plain' && !$openAsMarkdown) {
             $mode = 'plain-text';
             $reason = $offerMarkdownMode
                 ? 'Valid UTF-8 Markdown extension detected; offer explicit open-as-Markdown for this tab.'

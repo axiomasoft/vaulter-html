@@ -4,15 +4,65 @@ declare(strict_types=1);
 
 namespace Vaulter\Html;
 
-final class HtmlSourceFileHandler
-{
-    public const KEY = HtmlModule::MODULE_KEY;
+use Packman\Attributes\Api;
+use Vaulter\Drive\Contracts\Handlers\FileHandler;
+use Vaulter\Drive\ValueObjects\Handlers\ContentCapabilities;
+use Vaulter\Drive\ValueObjects\Handlers\FileDescriptor;
+use Vaulter\Drive\ValueObjects\Handlers\ViewerDescriptor;
 
-    public const DEFAULT_MAX_BYTES = 4_194_304; // 4 MiB
+#[Api(since: '1.0')]
+final class HtmlSourceFileHandler implements FileHandler
+{
+    public const string KEY = HtmlModule::MODULE_KEY;
+
+    public const int PRIORITY = 90;
+
+    public const int DEFAULT_MAX_BYTES = 4_194_304; // 4 MiB
 
     public function key(): string
     {
         return self::KEY;
+    }
+
+    /** @return list<string> */
+    public function mimeTypes(): array
+    {
+        return HtmlModule::MIME_TYPES;
+    }
+
+    /** @return list<string> */
+    public function extensions(): array
+    {
+        return ['html', 'htm'];
+    }
+
+    public function priority(): int
+    {
+        return self::PRIORITY;
+    }
+
+    public function capabilities(FileDescriptor $file): ContentCapabilities
+    {
+        return new ContentCapabilities(
+            editable: true,
+            previewable: true,
+            downloadable: true,
+            thumbnailable: false,
+            collaborative: false,
+        );
+    }
+
+    public function viewer(FileDescriptor $file): ViewerDescriptor
+    {
+        return new ViewerDescriptor(
+            key: self::KEY,
+            props: [
+                'mode' => 'isolated-preview',
+                'sandbox' => '',
+                'referrer_policy' => 'no-referrer',
+                'inline_safe' => false,
+            ],
+        );
     }
 
     public function supports(string $mimeType): bool
@@ -35,7 +85,7 @@ final class HtmlSourceFileHandler
      */
     public function describe(string $bytes, string $mimeType, bool $authorized, int $maxBytes = self::DEFAULT_MAX_BYTES): array
     {
-        if (! $authorized) {
+        if (!$authorized) {
             return [
                 'allowed' => false,
                 'key' => self::KEY,
@@ -59,7 +109,7 @@ final class HtmlSourceFileHandler
         $mode = 'isolated-preview';
         $reason = null;
 
-        if (! $isUtf8) {
+        if (!$isUtf8) {
             $mode = 'convert-copy';
             $reason = 'Unknown encoding; offer UTF-8 conversion into a separate copy.';
         } elseif ($exceedsBudget) {
